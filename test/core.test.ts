@@ -4,7 +4,7 @@ import { mkdtemp, readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defaults, loadConfig, saveConfig, validateConfig } from '../src/config.js';
-import { DirectSearch, filterResults, magnetHash, parseProvider } from '../src/search.js';
+import { DirectSearch, filterResults, magnet, magnetHash, parseProvider } from '../src/search.js';
 import { request } from '../src/http.js';
 import { torrentInput } from '../src/torrent-input.js';
 import { server, torrentFixture } from './helpers.js';
@@ -42,6 +42,37 @@ test('direct multi-source search needs no keys and preserves partial results', a
   await assert.rejects(provider.search('video', ['unknown']), /No supported sources/);
 });
 
+test('provider-generated magnets are accepted by the real torrent parser', async () => {
+  const title = 'Open video + extras & credits';
+  const generated = magnet(hash.toUpperCase(), title);
+  assert.match(generated, /xt=urn:btih:/);
+  const parsed = await torrentInput(generated, 1000);
+  assert.equal(parsed.hash, hash);
+  assert.equal(new URL(parsed.magnet!).searchParams.get('dn'), title);
+  assert.equal(new URL(parsed.magnet!).searchParams.getAll('tr').length, 2);
+  const providers = [
+    parseProvider('thepiratebay', pirate(), ''),
+    parseProvider('yts', JSON.stringify({ status: 'ok', data: { movies: [{ title, torrents: [{ hash, quality: '1080p' }] }] } }), ''),
+    parseProvider('nyaa', `<rss xmlns:nyaa="https://nyaa.si/xmlns/nyaa"><channel><title>Search</title><item><title>Free video</title><nyaa:infoHash>${hash}</nyaa:infoHash></item></channel></rss>`, ''),
+  ];
+  for (const [entry] of providers) assert.equal((await torrentInput(entry.url, 1000)).hash, hash);
+});
+
+test('encoded magnets normalize exact topics without losing trackers, web seeds, or names', async () => {
+  const params = new URLSearchParams({ xt: `URN:BTIH:${hash.toUpperCase()}`, dn: 'Video + credits & extras', ws: 'https://example.com/video?part=1&format=mp4' });
+  params.append('tr', 'udp://tracker.example:1337/announce');
+  params.append('tr', 'https://tracker.example/announce?pass=abc+123');
+  const parsed = await torrentInput(`  MAGNET:?${params}  `, 1000);
+  assert.equal(parsed.hash, hash);
+  assert.match(parsed.magnet!, new RegExp(`^magnet:\\?xt=urn:btih:${hash}`));
+  const normalized = new URL(parsed.magnet!).searchParams;
+  assert.equal(normalized.get('dn'), params.get('dn'));
+  assert.deepEqual(normalized.getAll('tr'), params.getAll('tr'));
+  assert.equal(normalized.get('ws'), params.get('ws'));
+  assert.equal((await torrentInput('magnet:?xt=urn%3Abtih%3A' + 'A'.repeat(32), 1000)).hash, '0'.repeat(40));
+  await assert.rejects(torrentInput('magnet:?xt=urn%3Abtih%3Anot-a-hash', 1000), /magnet hash/);
+});
+
 test('requests enforce timeouts, cancellation, and response size limits', async t => {
   const fixture = await server((req, res) => {
     if (req.url === '/large') { res.end('too much data'); return; }
@@ -72,12 +103,12 @@ test('config migrates away from service credentials and saves private preference
 
 test('torrent input follows HTTP-to-magnet redirects and rejects HTML', async t => {
   const fixture = await server((req, res) => {
-    if (req.url === '/redirect') { res.writeHead(302, { location: `magnet:?xt=urn:btih:${hash}` }); res.end(); return; }
+    if (req.url === '/redirect') { res.writeHead(302, { location: `magnet:?xt=urn%3Abtih%3A${hash}` }); res.end(); return; }
     if (req.url === '/torrent') { res.end(torrentFixture().data); return; }
     res.end('<html>not a torrent</html>');
   });
   t.after(fixture.close);
   assert.equal((await torrentInput(`${fixture.url}/redirect`, 1000)).hash, hash);
   assert.equal((await torrentInput(`${fixture.url}/torrent`, 1000)).hash, torrentFixture().hash);
-  await assert.rejects(torrentInput(fixture.url, 1000), /Invalid torrent/);
+  await assert.rejects(torrentInput(fixture.url, 1000), /HTML page instead of a torrent/);
 });

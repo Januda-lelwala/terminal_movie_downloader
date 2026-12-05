@@ -1,4 +1,4 @@
-# Terminal Torrent Downloader
+# Torrdown
 
 Search torrent sites, choose files, and download them directly from your terminal. **No qBittorrent, Jackett, API keys, or separately installed torrent client required.**
 
@@ -22,7 +22,13 @@ No setup wizard is required. Press Enter, type a query, and choose a result. You
 ./dist/cli.js --dir ~/Videos
 ```
 
-Run `npm link` if you want to type `torrent` instead of `./dist/cli.js`. Without a global install, `npm start -- <command>` also works.
+To install the `torrdown` command for your user:
+
+```bash
+NPM_CONFIG_PREFIX="$HOME/.local" npm link
+```
+
+Ensure `~/.local/bin` is on your PATH. Then use `torrdown`, `torrdown search "big buck bunny"`, or `torrdown --mouse` from any directory. The linked command uses this project, so keep the project directory in place and rebuild after source changes. Without a global install, `npm start -- <command>` also works.
 
 ## Search sources
 

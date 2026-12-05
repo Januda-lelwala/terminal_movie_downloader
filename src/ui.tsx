@@ -289,7 +289,7 @@ export function App(props: AppProps) {
   const row = (text: string, active: boolean, key: string | number) => <Text key={key} color={active ? 'cyan' : undefined} inverse={active} wrap="truncate">{active ? '› ' : '  '}{safeText(text)}</Text>;
   const selectedTorrent = downloads[cursor];
   return <Box flexDirection="column" width={Math.max(20, dimensions.columns)} paddingX={1}>
-    <Box justifyContent="space-between"><Text bold color="cyan" wrap="truncate">TORRENT / {screen.toUpperCase()}</Text><Text dimColor wrap="truncate">, settings · q quit</Text></Box>
+    <Box justifyContent="space-between"><Text bold color="cyan" wrap="truncate">TORRDOWN / {screen.toUpperCase()}</Text><Text dimColor wrap="truncate">, settings · q quit</Text></Box>
     <Text dimColor>Search → Select → Choose files → Download</Text>
     <Box flexDirection="column" marginY={1} minHeight={3}>
       {screen === 'search' && <><Text bold>Find your next download.</Text><Text>Enter or / search · a add magnet / torrent file · Tab downloads</Text><Text dimColor>Sources: {sources.join(', ') || 'all built-in sources'}</Text></>}

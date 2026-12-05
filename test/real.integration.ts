@@ -90,7 +90,9 @@ test('embedded magnet metadata comes from a TCP peer without downloading payload
   const seed = client.add(fixture.data, { path: seedDirectory });
   await new Promise<void>((resolve, reject) => { seed.once('ready', resolve); seed.once('error', reject); });
   t.after(async () => { await engine.remove(fixture.hash).catch(() => {}); await rpc('stop').catch(() => {}); await new Promise<void>(resolve => client.destroy(() => resolve())); });
-  const promise = engine.stage(`magnet:?xt=urn:btih:${fixture.hash}`, directory);
+  // Exercise the encoded exact-topic form that previously failed before metadata loading.
+  const params = new URLSearchParams({ xt: `urn:btih:${fixture.hash}`, dn: 'Open video' });
+  const promise = engine.stage(`magnet:?${params}`, directory);
   await until(async () => (await engine.torrents()).some(x => x.hash === fixture.hash), 10000);
   await rpc('peer', { hash: fixture.hash, peer: `127.0.0.1:${(client.address() as { port: number }).port}` });
   const staged = await promise;

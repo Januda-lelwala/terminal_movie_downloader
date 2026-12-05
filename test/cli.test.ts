@@ -11,6 +11,7 @@ test('CLI help, redacted config, and actionable non-TTY/setup errors', async () 
   const directory = await mkdtemp(join(tmpdir(), 'torrent-cli-test-'));
   const env = { ...process.env, TORRENT_CONFIG: join(directory, 'config.json'), JACKETT_API_KEY: 'hidden-api-key', QBITTORRENT_PASSWORD: 'hidden-password' };
   const help = await exec(process.execPath, ['dist/cli.js', '--help'], { env });
+  assert.match(help.stdout, /Usage: torrdown/);
   assert.match(help.stdout, /--mouse/);
   assert.match(help.stdout, /doctor/);
   const config = await exec(process.execPath, ['dist/cli.js', 'config'], { env });

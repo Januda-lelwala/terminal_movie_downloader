@@ -82,6 +82,7 @@ export class EmbeddedEngine {
   async limits(hash: string, download: number, upload: number, ratio: number) { await this.call('limits', { hash, download, upload, ratio }); }
   async startSelected(staged: StagedTorrent, selected: number[]) { await this.call('select', { hash: staged.torrent.hash, selected, config: this.config }); }
   async stage(input: string, directory: string, signal?: AbortSignal): Promise<StagedTorrent> {
+    input = input.trim();
     if (!/^(magnet:|https?:\/\/)/i.test(input)) input = resolve(input);
     const hash = await this.call<string>('stage', { input, directory: resolve(directory), config: this.config }, signal);
     const until = Date.now() + Math.max(60000, this.config.timeoutMs);

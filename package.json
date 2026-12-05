@@ -5,7 +5,7 @@
   "description": "Self-contained torrent search and downloads with an Ink terminal UI",
   "type": "module",
   "bin": {
-    "torrent": "dist/cli.js"
+    "torrdown": "dist/cli.js"
   },
   "engines": {
     "node": ">=18"

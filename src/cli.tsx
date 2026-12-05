@@ -15,7 +15,7 @@ const integer = (text: string) => {
   if (!/^\d+$/.test(text) || !Number.isSafeInteger(Number(text))) throw new InvalidArgumentError('Must be a nonnegative integer.');
   return Number(text);
 };
-program.name('torrent').description('Search torrents and manage background downloads in your terminal.').version('0.2.0')
+program.name('torrdown').description('Search torrents and manage background downloads in your terminal.').version('0.2.0')
   .option('-d, --dir <directory>', 'destination directory (default: launch directory or configured default)')
   .option('--mouse', 'enable click selection in SGR mouse terminals (uses alternate screen)');
 
@@ -86,18 +86,18 @@ program.command('add <input>').description('Add a magnet, torrent URL, or local 
       await engine.startSelected(staged, indices || staged.files.map(f => f.index));
       console.log(`Started ${safeText(staged.torrent.name)} → ${safeText(staged.torrent.save_path)}`);
     } else {
-      console.log(JSON.stringify({ hash: staged.torrent.hash, directory: staged.torrent.save_path, files: staged.files, message: 'Staged and paused. Open torrent downloads, select this task, and press Enter to choose files.' }, null, 2));
+      console.log(JSON.stringify({ hash: staged.torrent.hash, directory: staged.torrent.save_path, files: staged.files, message: 'Staged and paused. Open torrdown downloads, select this task, and press Enter to choose files.' }, null, 2));
     }
   });
 
 for (const action of ['pause', 'resume', 'remove'] as const) {
   program.command(`${action} <hash>`).description(`${action} a torrent by its full hash${action === 'remove' ? ' (keeps downloaded files)' : ''}.`).action(async (hash: string) => {
-    if (!/^[a-f0-9]{40,64}$/i.test(hash)) throw new Error('Pass a full torrent hash from torrent downloads --json.');
+    if (!/^[a-f0-9]{40,64}$/i.test(hash)) throw new Error('Pass a full torrent hash from torrdown downloads --json.');
     const engine = new EmbeddedEngine(await loadConfig());
     if (action === 'resume') {
       const torrent = (await engine.torrents()).find(t => t.hash.toLowerCase() === hash.toLowerCase());
       if (!torrent) throw new Error('Torrent not found.');
-      if (isStaged(torrent)) throw new Error('Choose files first: open torrent downloads and press Enter on this staged task.');
+      if (isStaged(torrent)) throw new Error('Choose files first: open torrdown downloads and press Enter on this staged task.');
     }
     await engine[action](hash);
     console.log(action === 'remove' ? 'Task removed. Downloaded files were kept.' : `${action === 'pause' ? 'Paused' : 'Resumed'} ${hash}.`);
@@ -126,6 +126,6 @@ program.command('engine <action>').description('Bundled engine status or stop (n
   else throw new Error('Use engine status or engine stop.');
 });
 
-program.addHelpText('after', '\nReady to use: torrent search \"big buck bunny\"\nDownloads continue in the bundled engine when this terminal closes.\n');
+program.addHelpText('after', '\nReady to use: torrdown search \"big buck bunny\"\nDownloads continue in the bundled engine when this terminal closes.\n');
 try { await program.parseAsync(); }
 catch (error) { console.error(`Error: ${safeText((error as Error).message)}`); process.exitCode = 1; }

@@ -9,9 +9,10 @@ export const builtInSources: Source[] = [
 ];
 const trackers = ['udp://tracker.opentrackr.org:1337/announce', 'udp://open.demonii.com:1337/announce'];
 export function magnet(hash: string, title: string): string {
-  const params = new URLSearchParams({ xt: `urn:btih:${hash}`, dn: title });
+  const params = new URLSearchParams({ dn: title });
   for (const tracker of trackers) params.append('tr', tracker);
-  return `magnet:?${params}`;
+  // magnet-uri expects the exact-topic URN literally; URLSearchParams encodes its colons.
+  return `magnet:?xt=urn:btih:${hash.toLowerCase()}&${params}`;
 }
 export function magnetHash(url: string): string | undefined {
   try {
@@ -69,8 +70,8 @@ export class DirectSearch implements SearchProvider {
   async search(query: string, ids = this.config.sources, signal?: AbortSignal): Promise<SearchResponse> {
     if (!query.trim()) return { results: [], warnings: [] };
     const selected = builtInSources.filter(s => !ids.length || ids.includes(s.id));
-    const warnings = ids.filter(id => !builtInSources.some(s => s.id === id)).map(id => `${id}: unsupported source. Run torrent sources for available IDs.`);
-    if (!selected.length) throw new Error('No supported sources selected. Run torrent sources to list them.');
+    const warnings = ids.filter(id => !builtInSources.some(s => s.id === id)).map(id => `${id}: unsupported source. Run torrdown sources for available IDs.`);
+    if (!selected.length) throw new Error('No supported sources selected. Run torrdown sources to list them.');
     const results: SearchResult[] = [];
     await Promise.all(selected.map(async source => {
       const base = this.config.providerUrls[source.id];
