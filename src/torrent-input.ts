@@ -34,7 +34,7 @@ export async function torrentInput(input: string, timeoutMs: number, signal?: Ab
   }
   try {
     const parsed = await parseTorrent(data ? Buffer.from(data) : current);
-    if (!parsed.infoHash) throw new Error('No info hash.');
+    if (!parsed.infoHash || (data && !parsed.files?.length)) throw new Error('No valid torrent metadata.');
     return { data, magnet: data ? undefined : current, name, hash: parsed.infoHash.toLowerCase() };
   } catch { throw new Error('Invalid torrent file or magnet link. The source may have returned an HTML page.'); }
 }

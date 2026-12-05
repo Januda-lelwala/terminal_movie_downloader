@@ -5,8 +5,8 @@ import { configPath, saveConfig, validateConfig } from './config.js';
 import { doctor } from './doctor.js';
 import { bytes, eta } from './format.js';
 import { safeText } from './http.js';
-import { filterResults, Jackett } from './search.js';
-import { isLocalEngine, isStaged, isStopped, QBittorrent, stagePrefix } from './qbittorrent.js';
+import { filterResults, DirectSearch } from './search.js';
+import { isStaged, isStopped, EmbeddedEngine, stagePrefix } from './engine.js';
 import type { Config, SearchProvider, SearchResult, Sort, StagedTorrent, Torrent } from './types.js';
 
 type Screen = 'search' | 'results' | 'details' | 'files' | 'downloads' | 'settings';
@@ -17,7 +17,7 @@ export interface AppProps {
   initialQuery?: string;
   directory?: string;
   provider?: SearchProvider;
-  engine?: QBittorrent;
+  engine?: EmbeddedEngine;
   setup?: boolean;
   initialSort?: Sort;
   initialMinSeeds?: number;
@@ -26,17 +26,12 @@ export interface AppProps {
 }
 
 const settingFields: { key: keyof Config; label: string; secret?: boolean; hint: string }[] = [
-  { key: 'jackettUrl', label: 'Jackett URL', hint: 'Open this dashboard in your browser to configure indexers.' },
-  { key: 'jackettApiKey', label: 'Jackett API key', secret: true, hint: 'Copy the API key from the Jackett dashboard.' },
-  { key: 'qbUrl', label: 'qBittorrent URL', hint: 'Enable Web UI in qBittorrent, or run qbittorrent-nox.' },
-  { key: 'qbUsername', label: 'qBittorrent username', hint: 'The Web UI login username.' },
-  { key: 'qbPassword', label: 'qBittorrent password', secret: true, hint: 'New installations print a temporary password in the service log.' },
   { key: 'defaultDirectory', label: 'Default directory', hint: 'Leave blank to use the directory where the command was launched.' },
-  { key: 'sources', label: 'Preferred sources', hint: 'Comma-separated Jackett IDs; blank means all configured sources. Press i to list.' },
+  { key: 'sources', label: 'Preferred sources', hint: 'Comma-separated built-in provider IDs; blank means all providers. Press i to list.' },
   { key: 'timeoutMs', label: 'Request timeout (ms)', hint: '100–300000 milliseconds.' },
   { key: 'downloadLimit', label: 'Download limit (bytes/s)', hint: '0 means unlimited. Applies when starting selected files.' },
   { key: 'uploadLimit', label: 'Upload limit (bytes/s)', hint: '0 means unlimited. Applies when starting selected files.' },
-  { key: 'seedRatio', label: 'Seed ratio', hint: '-2 uses engine defaults; -1 is unlimited; otherwise a ratio such as 1.0.' },
+  { key: 'seedRatio', label: 'Seed ratio', hint: '-2 uses a ratio of 1; -1 is unlimited; 0 stops seeding when complete.' },
 ];
 
 export function App(props: AppProps) {
@@ -51,8 +46,8 @@ export function App(props: AppProps) {
   const pageSize = Math.max(2, Math.min(15, dimensions.rows - 14));
   const [config, setConfig] = useState(props.config);
   const [draft, setDraft] = useState(props.config);
-  const provider = useMemo(() => props.provider || new Jackett(config), [props.provider, config]);
-  const engine = useMemo(() => props.engine || new QBittorrent(config), [props.engine, config]);
+  const provider = useMemo(() => props.provider || new DirectSearch(config), [props.provider, config]);
+  const engine = useMemo(() => props.engine || new EmbeddedEngine(config), [props.engine, config]);
   const [screen, setScreen] = useState<Screen>(props.setup ? 'settings' : props.initialScreen || 'search');
   const [query, setQuery] = useState(props.initialQuery || '');
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -67,7 +62,7 @@ export function App(props: AppProps) {
   const [staged, setStaged] = useState<StagedTorrent>();
   const [selected, setSelected] = useState<number[]>([]);
   const [downloads, setDownloads] = useState<Torrent[]>([]);
-  const [status, setStatus] = useState(props.setup ? 'Enter edits a field. Press s to save, then t to test connections.' : 'Search across your configured sources. Press , for settings.');
+  const [status, setStatus] = useState(props.setup ? 'Enter edits a field. Press s to save, then t to test connections.' : 'Search the built-in torrent sources. Press , for settings.');
   const [busy, setBusy] = useState('');
   const [tick, setTick] = useState(0);
   const [prompt, setPrompt] = useState<Prompt>();
@@ -159,7 +154,7 @@ export function App(props: AppProps) {
   });
   const openFiles = (torrent: Torrent) => run('Loading files', async signal => {
     const files = await engine.files(torrent.hash, signal);
-    if (!files.length) throw new Error(isStopped(torrent) ? 'This task was paused before metadata arrived. Remove the staged task and add its magnet again to fetch metadata.' : 'Metadata is still loading. Wait and open this task again.');
+    if (!files.length) throw new Error(isStopped(torrent) ? 'Metadata is paused. Press r to resume loading metadata, then open this task again.' : 'Metadata is still loading. Wait and open this task again.');
     const tag = torrent.tags?.split(',').map(t => t.trim()).find(t => t.startsWith(stagePrefix)) || '';
     showFiles({ torrent, files, tag });
     if (!tag) setSelected(files.filter(f => f.priority > 0).map(f => f.index));
@@ -233,8 +228,8 @@ export function App(props: AppProps) {
         setStatus(reports.map(r => `${r.ok ? 'OK' : 'FAIL'} ${r.service}: ${r.message}`).join(' | '));
       });
       if (input === 'i') run('Listing configured sources', async signal => {
-        const values = await new Jackett(validateConfig(draft)).sources(signal);
-        setStatus(values.length ? values.map(s => `${s.id} (${s.name})`).join(', ') : 'No sources configured. Add indexers in the Jackett dashboard.');
+        const values = await new DirectSearch(validateConfig(draft)).sources();
+        setStatus(values.length ? values.map(s => `${s.id} (${s.name})`).join(', ') : 'No built-in sources available.');
       });
       return;
     }
@@ -249,7 +244,7 @@ export function App(props: AppProps) {
         if (!/^\d+$/.test(value)) { setStatus('Minimum seeds must be a nonnegative integer.'); return; }
         setMinSeeds(Number(value)); setIndex(0); setPrompt(undefined);
       } });
-      if (input === 'i') ask({ label: 'Source IDs (comma-separated; blank = all configured)', value: sources.join(','), submit: value => {
+      if (input === 'i') ask({ label: 'Source IDs (comma-separated; blank = all)', value: sources.join(','), submit: value => {
         setSources(value.split(',').map(s => s.trim()).filter(Boolean)); setPrompt(undefined); setStatus('Sources changed. Press / then Enter to search again.');
       } });
       if (key.return && visible[cursor]) { setDetail(visible[cursor]); go('details'); }
@@ -267,7 +262,7 @@ export function App(props: AppProps) {
       if (key.return) run('Applying file selection', async () => {
         await engine.startSelected(staged, selected);
         go('downloads');
-        setStatus('Download started. You can close this UI; qBittorrent keeps running.');
+        setStatus('Download started. You can close this UI; the bundled engine keeps running.');
       });
     }
     if (screen === 'downloads') {
@@ -277,7 +272,8 @@ export function App(props: AppProps) {
       if (key.return) openFiles(torrent);
       if (input === 'p') run('Pausing download', async () => { await engine.pause(torrent.hash); setStatus('Paused.'); });
       if (input === 'r') {
-        if (isStaged(torrent)) { openFiles(torrent); return; }
+        if (isStaged(torrent) && torrent.state !== 'pausedDL') { openFiles(torrent); return; }
+        if (isStaged(torrent)) { run('Loading staged task', async () => { const files = await engine.files(torrent.hash); if (!files.length) { await engine.resume(torrent.hash); setStatus('Metadata loading resumed.'); } else showFiles({ torrent, files, tag: torrent.tags }); }); return; }
         run('Resuming download', async () => { await engine.resume(torrent.hash); setStatus('Resumed.'); });
       }
       if (input === 'x') setConfirmRemove(torrent);
@@ -296,7 +292,7 @@ export function App(props: AppProps) {
     <Box justifyContent="space-between"><Text bold color="cyan" wrap="truncate">TORRENT / {screen.toUpperCase()}</Text><Text dimColor wrap="truncate">, settings · q quit</Text></Box>
     <Text dimColor>Search → Select → Choose files → Download</Text>
     <Box flexDirection="column" marginY={1} minHeight={3}>
-      {screen === 'search' && <><Text bold>Find your next download.</Text><Text>Enter or / search · a add magnet / torrent file · Tab downloads</Text><Text dimColor>Sources: {sources.join(', ') || 'all configured in Jackett'}</Text></>}
+      {screen === 'search' && <><Text bold>Find your next download.</Text><Text>Enter or / search · a add magnet / torrent file · Tab downloads</Text><Text dimColor>Sources: {sources.join(', ') || 'all built-in sources'}</Text></>}
       {screen === 'results' && <>
         <Text bold wrap="truncate">“{safeText(query)}” · {visible.length} results · sort: {sort}</Text>
         <Text dimColor wrap="truncate">Sources: {sources.join(', ') || 'all'} · seeds ≥ {minSeeds} · filter: {safeText(filter) || 'none'}</Text>
@@ -309,7 +305,7 @@ export function App(props: AppProps) {
         <Text bold>{safeText(detail.title)}</Text>
         <Text>{bytes(detail.size)} · {detail.seeds} seeds · {detail.peers} peers · {safeText(detail.source)}</Text>
         <Text>Destination: {safeText(directory)}</Text>
-        <Text dimColor>{isLocalEngine(config.qbUrl) ? 'Local qBittorrent path' : 'Path is on the remote qBittorrent server'}</Text>
+        <Text dimColor>Files are saved directly on this computer.</Text>
         <Text>Enter fetch metadata and choose files · d change directory · Esc back</Text>
       </>}
       {screen === 'files' && staged && <>
@@ -330,20 +326,20 @@ export function App(props: AppProps) {
         <Text>Enter files · p pause · r resume · x remove · l limits · a add · d directory</Text>
       </>}
       {screen === 'settings' && <>
-        <Text bold>{props.setup ? 'First-run setup' : 'Settings'} · saved credentials are private to your user</Text>
+        <Text bold>{props.setup ? 'Preferences' : 'Settings'} · optional preferences; no accounts or services needed</Text>
         {settingFields.slice(pageStart, pageStart + pageSize).map((field, n) => {
           const value = draft[field.key];
-          return row(`${field.label}: ${field.secret ? (value ? '••••••••' : '(not set)') : Array.isArray(value) ? value.join(', ') || 'all configured' : String(value) || '(use current directory)'}`, cursor === pageStart + n, field.key);
+          return row(`${field.label}: ${field.secret ? (value ? '••••••••' : '(not set)') : Array.isArray(value) ? value.join(', ') || 'all built-in sources' : String(value) || '(use current directory)'}`, cursor === pageStart + n, field.key);
         })}
         <Text dimColor>{settingFields[cursor].hint}</Text>
         <Text>Enter edit · s save · t test connections · i list sources · Esc search</Text>
-        <Text dimColor>Use Jackett’s dashboard to add sources. Enable qBittorrent’s Web UI.</Text>
+        <Text dimColor>Sources work directly. No API keys or external torrent client needed.</Text>
       </>}
     </Box>
     {count > 0 && <Text dimColor>↑↓ navigate · [ ] page · {cursor + 1}/{count}</Text>}
     {busy && <Text color="yellow">{'⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[tick % 10]} {busy}</Text>}
     {!!status && <Text color="yellow">{safeText(status)}</Text>}
-    {confirmRemove && <Text color="red">Remove “{safeText(confirmRemove.name)}” from qBittorrent? Files will be kept. y / n</Text>}
+    {confirmRemove && <Text color="red">Remove “{safeText(confirmRemove.name)}” from downloads? Files will be kept. y / n</Text>}
     {prompt && <Box><Text color="cyan">{prompt.label}: </Text><TextInput value={promptValue} onChange={setPromptValue} onSubmit={prompt.submit} mask={prompt.secret ? '•' : undefined} /></Box>}
   </Box>;
 }

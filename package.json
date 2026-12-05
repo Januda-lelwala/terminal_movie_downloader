@@ -1,8 +1,8 @@
 {
   "name": "terminal-movie-downloader",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Search torrents and manage qBittorrent downloads in an Ink terminal UI",
+  "description": "Self-contained torrent search and downloads with an Ink terminal UI",
   "type": "module",
   "bin": {
     "torrent": "dist/cli.js"
@@ -11,8 +11,8 @@
     "node": ">=18"
   },
   "scripts": {
-    "build": "tsc && chmod +x dist/cli.js",
-    "dev": "tsx src/cli.tsx",
+    "build": "rm -rf dist && tsc && chmod +x dist/cli.js",
+    "dev": "npm run build && tsx src/cli.tsx",
     "start": "node dist/cli.js",
     "test": "npm run build && tsx --test test/*.test.ts test/*.test.tsx",
     "test:integration": "npm run build && tsx --test test/real.integration.ts",
@@ -21,18 +21,26 @@
   "dependencies": {
     "commander": "^12.1.0",
     "fast-xml-parser": "^5.3.0",
+    "fs-chunk-store": "3.0.1",
     "ink": "^5.2.1",
     "ink-text-input": "^6.0.0",
     "parse-torrent": "11.0.18",
-    "react": "^18.3.1"
+    "react": "^18.3.1",
+    "webtorrent": "2.1.27"
   },
   "devDependencies": {
     "@types/node": "^18.19.0",
     "@types/parse-torrent": "^11.0.1",
     "@types/react": "^18.3.0",
+    "@types/webtorrent": "^3.0.0",
     "bencode": "^4.0.1",
     "ink-testing-library": "^4.0.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0"
+  },
+  "overrides": {
+    "fs-chunk-store": "$fs-chunk-store",
+    "parse-torrent": "$parse-torrent",
+    "uint8-util": "2.2.5"
   }
 }

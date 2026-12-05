@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { render, cleanup } from 'ink-testing-library';
 import { App } from '../src/ui.js';
 import { defaults } from '../src/config.js';
-import type { QBittorrent } from '../src/qbittorrent.js';
+import type { EmbeddedEngine } from '../src/engine.js';
 import type { SearchResult, StagedTorrent } from '../src/types.js';
 import { tick, until } from './helpers.js';
 
@@ -25,7 +25,7 @@ test('Ink: search → details → directory → select files → start → downl
     startSelected: async (_value: StagedTorrent, selected: number[]) => { received = selected; },
     torrents: async () => [staged.torrent],
     pause: async () => { paused = true; },
-  } as unknown as QBittorrent;
+  } as unknown as EmbeddedEngine;
   const provider = { sources: async () => [], search: async () => ({ results: [result], warnings: [] }) };
   const app = render(<App config={defaults} provider={provider} engine={engine} directory="/tmp/videos" mouse />);
   await until(() => app.lastFrame()?.includes('Search:') || false);
@@ -63,12 +63,12 @@ test('Ink: search → details → directory → select files → start → downl
   app.unmount();
 });
 
-test('Ink settings mask credentials and adapt to a narrow terminal', async t => {
+test('Ink preferences need no service credentials and adapt to a narrow terminal', async t => {
   t.after(cleanup);
-  const app = render(<App config={{ ...defaults, jackettApiKey: 'dont-print-me', qbPassword: 'also-secret' }} setup />);
+  const app = render(<App config={defaults} setup />);
   await tick();
-  assert(!app.lastFrame()!.includes('dont-print-me'));
-  assert(!app.lastFrame()!.includes('also-secret'));
+  assert(!app.lastFrame()!.includes('API key:'));
+  assert(!app.lastFrame()!.includes('qBittorrent'));
   Object.defineProperty(app.stdout, 'columns', { value: 45 });
   Object.defineProperty(app.stdout, 'rows', { value: 18 });
   app.stdout.emit('resize');
@@ -76,7 +76,7 @@ test('Ink settings mask credentials and adapt to a narrow terminal', async t => 
   app.stdin.write('\x1b[B');
   await tick(); app.stdin.write('\r');
   await tick();
-  assert(!app.lastFrame()!.includes('dont-print-me'));
+  assert(!app.lastFrame()!.includes('API key:'));
   app.stdin.write('\x1b');
   await tick();
   assert.match(app.lastFrame()!, /SETTINGS/);

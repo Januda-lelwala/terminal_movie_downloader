@@ -1,19 +1,19 @@
-import { Jackett } from './search.js';
-import { QBittorrent } from './qbittorrent.js';
+import { DirectSearch } from './search.js';
+import { EmbeddedEngine } from './engine.js';
 import type { Config } from './types.js';
-
 export interface Diagnostic { service: string; ok: boolean; message: string }
 export async function doctor(config: Config): Promise<Diagnostic[]> {
+  const engine = new EmbeddedEngine(config);
+  const provider = new DirectSearch(config);
+  const sources = (await provider.sources()).filter(s => !config.sources.length || config.sources.includes(s.id));
   return Promise.all([
     (async () => {
-      try { return { service: 'qBittorrent', ok: true, message: await new QBittorrent(config).version() }; }
-      catch (e) { return { service: 'qBittorrent', ok: false, message: (e as Error).message }; }
+      try { return { service: 'Built-in engine', ok: true, message: await engine.version() }; }
+      catch (e) { return { service: 'Built-in engine', ok: false, message: (e as Error).message }; }
     })(),
-    (async () => {
-      try {
-        const sources = await new Jackett(config).sources();
-        return { service: 'Jackett', ok: sources.length > 0, message: sources.length ? `${sources.length} configured indexer(s): ${sources.map(s => s.name).join(', ')}` : 'Connected, but no indexers configured. Add them in the Jackett dashboard.' };
-      } catch (e) { return { service: 'Jackett', ok: false, message: (e as Error).message }; }
-    })(),
+    ...sources.map(async source => {
+      const response = await provider.search('big buck bunny', [source.id]);
+      return { service: source.name, ok: !response.warnings.length, message: response.warnings.join('; ') || `Direct search connected (${response.results.length} results).` };
+    }),
   ]);
 }

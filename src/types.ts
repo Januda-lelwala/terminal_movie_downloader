@@ -1,9 +1,5 @@
 export interface Config {
-  jackettUrl: string;
-  jackettApiKey: string;
-  qbUrl: string;
-  qbUsername: string;
-  qbPassword: string;
+  providerUrls: Record<string, string>;
   defaultDirectory: string;
   sources: string[];
   timeoutMs: number;

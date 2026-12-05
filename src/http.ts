@@ -33,7 +33,7 @@ export async function request(url: string | URL, options: RequestInit = {}, time
 }
 
 export function serviceError(service: string, status: number): Error {
-  return new Error(`${service}: ${status === 401 || status === 403 ? 'authentication failed; check credentials in settings' : `HTTP ${status}`}.`);
+  return new Error(`${service}: HTTP ${status}.`);
 }
 
 export function safeText(input: unknown): string {
